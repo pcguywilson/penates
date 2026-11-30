@@ -771,7 +771,7 @@ function render(){
   list.forEach(g=>{
     const sibs=g.members.filter(j=>j!==g.head).sort(cmpJobs);
     const sibNewN=sibs.filter(isNew).length, sibNew=sibNewN>0;
-    const open=!!q || EXPANDED.has(g.k) || (sibNew && !COLLAPSED.has(g.k));
+    const open=!!q || EXPANDED.has(g.k);   // collapsed by default; the button shows "+N more · N new"
     html.push(jobRowHtml(g.head, {head:true, key:g.k, extra:sibs.length, open, newCount:sibNewN}));
     if(open) sibs.forEach(j=>html.push(jobRowHtml(j, {head:false, key:g.k})));
   });
