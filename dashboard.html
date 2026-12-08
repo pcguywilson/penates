@@ -616,7 +616,7 @@ function postedFmt(p){ if(!p) return ''; let s=String(p).replace(' ','T');
   const days=Math.round((mn-md)/86400000);
   const dt=d.toLocaleDateString(undefined,{month:'short',day:'numeric'});
   const rel=days<=0?'today':days===1?'1 day ago':days+'d ago'; return rel+' · '+dt; }
-// NEW = found in the latest sync: full timestamp within 30 min of stats.last_added (Grok seq 227).
+// NEW = found in the latest sync: full timestamp within 30 min of stats.last_added.
 // Date-only legacy rows never chip. Viewed = Role link / Open posting clicked (POST /seen).
 let LAST_ADDED=''; const COLLAPSED=new Set();   // groups the user closed even though a sibling is NEW
 function isNew(j){

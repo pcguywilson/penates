@@ -4,7 +4,7 @@ apply.py — local job-application answer engine.
 
 Merges: keyword-first classifier (tested) + length constraints and
 company-interest variants (ChatGPT) + identity field matcher, confidence/pause
-loop, cross-contamination guard, and strict variable contract (Grok).
+loop, cross-contamination guard, and strict variable contract.
 
 Pipeline for a form field:
   1. Identity match  -> fields.yaml regex -> profile value (no LLM)
@@ -151,7 +151,7 @@ def classify(question, intents, use_llm=True):
             return scored[0][1], conf, "keyword-weak"
         return "pause", conf, "pause"
     # No keyword hit -> pause. Asking the model to pick from the WHOLE bank put the
-    # role_alignment / why_company templates on toil and "5 9's" questions (2026-10-12, Grok seq 213).
+    # role_alignment / why_company templates on toil and "5 9's" questions.
     if not scored:
         return "pause", conf, "pause"
     shortlist = [i for _, i in scored[:6]]

@@ -1,4 +1,4 @@
-"""apply.classify never lets the model pick from the whole intent bank (2026-10-12, Grok seq 213):
+"""apply.classify never lets the model pick from the whole intent bank:
 zero keyword hits or an invalid model pick -> pause. Genre rules for definition/example questions."""
 import os, sys, unittest
 from unittest import mock

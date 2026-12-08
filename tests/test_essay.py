@@ -1,7 +1,7 @@
 """Deterministic tests for the answer engine's role-pinning and STAR fallback (build 17).
 No Ollama, no network. Run: python -m pytest tests/test_essay.py  (or python tests/test_essay.py)
 
-Covers Grok's Priority-1 spec:
+Covers the priority-1 spec:
   - current-title-as-role validator: true and false cases
   - why-company fallback names the TARGET role, not the current title
   - resolve_target_role rejects form chrome ("Application") and passes a real title
@@ -73,7 +73,7 @@ class WhyFallback(unittest.TestCase):
         self.assertFalse(essay.why_uses_title_as_role(out, essay._current_title(), "Senior IT Engineer"))
 
     def test_template_is_candidate_first_not_slogan(self):
-        # Grok correction: sentence 1 must be the candidate/role, never the company's About line.
+        # Sentence 1 must be the candidate/role, never the company's About line.
         out = essay._why_candidate_only(self.FACTS, {"max_chars": 700}, "Senior IT Engineer", "1Password")
         first = out.split(".")[0].lower()
         self.assertNotIn("i'm applying", out.lower())   # v2 (board seq 98): no filler opener
@@ -141,7 +141,7 @@ class GarbageRejection(unittest.TestCase):
         self.assertFalse(essay.why_rewrote_fact("1Password's focus on building the future", self.FACTS))
 
     def test_fact_words_are_not_fluff(self):
-        # a word that appears inside the verified fact is grounding, not fluff (Grok's allowlist)
+        # a word that appears inside the verified fact is grounding, not fluff
         facts = ["we thrive in a fast-paced, dynamic environment"]
         self.assertIsNone(essay.why_fluff("I want to thrive there", facts))
         self.assertIsNotNone(essay.why_fluff("I want to thrive there", []))   # no fact -> fluff
@@ -218,7 +218,7 @@ class InventoryGenre(unittest.TestCase):
             self.assertEqual(g, want, "genre for %r" % q[:45])
 
     def test_years_and_experience_stay_technical(self):
-        # A "how many years" question wants a number, not a STAR story (Grok seq 103).
+        # A "how many years" question wants a number, not a STAR story.
         q = "How many years of hands-on DevOps or cloud engineering experience do you have?"
         self.assertNotIn(essay.classify_genre(q, essay.parse_constraints(q, None)), essay._STORY_GENRES)
         q = "What is your experience with AWS?"

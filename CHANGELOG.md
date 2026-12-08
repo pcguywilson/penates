@@ -4,6 +4,35 @@ Penates uses [Semantic Versioning](https://semver.org/). Before 1.0, a minor ver
 change behavior. The extension version in `penates-extension/manifest.json` matches the
 release.
 
+## [0.8.1] - 2026-12-08
+
+### Added
+
+- The **Fill application** button can be dragged out of the way. Its position is remembered per
+  site, a drag never starts a fill, and a double-click puts it back in the corner. A single click
+  waits a moment so a double-click can cancel it; Enter or Space fills right away (build 65).
+- Dashboard job columns can be resized by dragging a header edge (saved per browser;
+  double-click resets). Role is wider by default.
+
+### Changed
+
+- Required-field markers ("Company*", "ZIP Code *", "Why us? (required)") are removed from the
+  question before it is answered, and a trailing `*` is never typed into a form (build 66).
+- Extension wording is provider-neutral: the right-click item is **Answer this field** and the
+  status line says "Drafting an answer...".
+- Discovered shows the time of day for today's rows; employer groups stay collapsed after a
+  refresh.
+
+### Fixed
+
+- LinkedIn search added no jobs: LinkedIn's public pages no longer include the external apply
+  link, so every LinkedIn result was dropped as Easy Apply. `discover.py` now checks each new
+  LinkedIn job's page once, keeps it when the Apply button goes to the employer's site, skips
+  Easy Apply, and takes the full description from the page. At most 60 checks per run
+  (`--li-checks N`, 0 turns it off), spaced out, with backoff when LinkedIn rate-limits.
+- Windows: the cloud CLI provider is called through its executable instead of the npm `.cmd`
+  shim, which broke on prompts containing `<`.
+
 ## [0.8.0] - 2026-11-21
 
 ### Added

@@ -80,7 +80,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   else return;
   fetch(BASE + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(msg.payload) })
     .then((r) => r.json())
-    .then((data) => sendResponse({ ok: true, data }))
+    .then((data) => {
+      // Never type a trailing required-marker "*" into a form (an answer can echo the label's).
+      const scrub = (a) => { if (a && typeof a.text === "string") a.text = a.text.replace(/\s*\*+\s*$/, ""); };
+      try {
+        if (msg.type === "FETCH_ANSWER") scrub(data);
+        else if (msg.type === "FETCH_ANSWER_BATCH" && data && Array.isArray(data.answers)) data.answers.forEach(scrub);
+      } catch (_) {}
+      sendResponse({ ok: true, data });
+    })
     .catch((e) => sendResponse({ ok: false, error: String(e) }));
   return true; // async
 });

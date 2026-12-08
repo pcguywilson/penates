@@ -12,7 +12,7 @@
 (() => {
   if (window.__penatesInit) return;   // avoid double-init (content_scripts + on-demand inject)
   window.__penatesInit = true;
-  const PENATES_BUILD = "build 64";   // shown in the report header; if you don't see it after a reload, the extension didn't update
+  const PENATES_BUILD = "build 66";   // shown in the report header; if you don't see it after a reload, the extension didn't update
   const IS_TOP = window.top === window;
   // The content script is injected only on ATS hosts (manifest matches). When an ATS application
   // form is EMBEDDED as a cross-origin iframe inside a company careers page (e.g. a Greenhouse
@@ -173,7 +173,7 @@
       const t = n.textContent || "";
       const c = (t.match(/company name|employer name|name of employer/gi) || []).length;
       if (c >= 1) {
-        // Grok seq 206: on a flat page the deciding ancestor is the whole form. A real employer card
+        // On a flat page the deciding ancestor is the whole form. A real employer card
         // is small, and never holds the candidate's own name/email/personal-phone labels.
         let nIn = 0; try { nIn = n.querySelectorAll("input, select, textarea").length; } catch (_) {}
         const r = c === 1 && nIn <= 24 &&
@@ -190,7 +190,7 @@
   const ADDR_Q = /address line ?1|street address|^street$|^address$|\bcity\b|\bzip\b|postal|^state\b|state\s*\/|\bprovince\b/i;
   // Street value is set WITHOUT blur (a geocoder may commit its highlighted row on blur), the list
   // gets a moment to open, Escape closes it, THEN blur. Escape only for this field's own list
-  // (aria-expanded / aria-controls) or a Google Places .pac-container (Grok seq 206).
+  // (aria-expanded / aria-controls) or a Google Places .pac-container.
   function setNativeNoBlur(el, text) {
     el.focus();
     const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -219,8 +219,12 @@
   // a leading section-heading phrase so the real question reaches the matcher/engine. This is
   // heading-shape based, not tied to any one form.
   const _SECTION_HEAD = /^\s*(application|screening|additional|general|voluntary|candidate|demographic|equal employment|eeo|self[- ]?identification|personal|contact|profile|background|compliance|legal|diversity)?[\s,]*(questions?|information|survey|self[- ]?identification|disclosures?|details?|section)\s+(?=(do|are|have|did|which|what|how|please|would|will|is|were|can|may)\b)/i;
+  // Required-field markers ("Company*", "ZIP Code *", "Why us? (required)") are form chrome,
+  // not part of the question; left on, they reach the engine and can be echoed into an answer.
+  const _REQ_MARK = /\s*(?:\*+|\((?:required|req\.?)\))\s*$/i;
   function stripSectionHead(s) {
     if (!s) return s;
+    s = s.replace(_REQ_MARK, "");
     let out = s.replace(_SECTION_HEAD, "");
     return out.length >= 8 ? out.trim() : s;
   }
@@ -2195,7 +2199,7 @@
       await sleep((CAN_SURFACE && !IS_TOP) ? 1200 : 600);   // embeds render/settle slower
       const fresh2 = deepFields().filter((el) => {
         if (inPenates(el)) return false;
-        if (inEmploymentBlock(el)) return false;   // employer cards are the user's (Grok seq 206)
+        if (inEmploymentBlock(el)) return false;   // employer cards are the user's
         if (el.tagName === "INPUT" && SKIP_TYPES.test(el.type || "")) return false;
         if (el.disabled || (el.readOnly && (el.getAttribute("role") || "") !== "combobox")) return false;
         return shown(el);
@@ -2455,9 +2459,65 @@
     b.style.cssText =
       "position:fixed;inset:auto;right:16px;bottom:16px;z-index:2147483646;margin:0;font:600 13px system-ui,sans-serif;" +
       "padding:9px 14px;border:1px solid #1e40af;border-radius:8px;background:#2563eb;color:#fff;cursor:pointer;" +
-      "box-shadow:0 2px 10px rgba(0,0,0,.35)";
+      "box-shadow:0 2px 10px rgba(0,0,0,.35);touch-action:none;user-select:none";
+    b.title = "Click to fill. Drag to move (remembered for this site). Double-click to reset position.";
+    // Draggable, position remembered per site; a drag never starts a fill; double-click resets.
+    const POS_KEY = "penates_launch_pos:" + location.hostname;
+    const place = (x, y) => {
+      const w = b.offsetWidth || 140, h = b.offsetHeight || 36;
+      x = Math.max(0, Math.min(x, window.innerWidth - w)); y = Math.max(0, Math.min(y, window.innerHeight - h));
+      b.style.right = "auto"; b.style.bottom = "auto"; b.style.left = x + "px"; b.style.top = y + "px";
+      return { x, y };
+    };
+    const resetPos = () => { b.style.left = "auto"; b.style.top = "auto"; b.style.right = "16px"; b.style.bottom = "16px"; };
+    let saved = null;
+    try { chrome.storage.local.get(POS_KEY, (o) => { const v = o && o[POS_KEY]; if (drag || dragged || !v || typeof v.x !== "number" || typeof v.y !== "number") return; saved = place(v.x, v.y); }); } catch (_) {}
+    window.addEventListener("resize", () => { if (saved) saved = place(saved.x, saved.y); });
+    let drag = null, dragged = false, clickT = 0;
+    b.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      clearTimeout(clickT); clickT = 0;   // a second press always cancels a fill that has not started
+      const r = b.getBoundingClientRect();
+      drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: e.clientX - r.left, oy: e.clientY - r.top };
+      dragged = false;
+      // Track on window: the pointer leaves the button before a drag is recognized.
+      window.addEventListener("pointermove", onMove, true);
+      window.addEventListener("pointerup", endDrag, true);
+      window.addEventListener("pointercancel", endDrag, true);
+    });
+    const onMove = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (!dragged && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5) return;
+      if (!dragged) { dragged = true; b.style.cursor = "grabbing"; }
+      e.preventDefault();
+      place(e.clientX - drag.ox, e.clientY - drag.oy);
+    };
+    const endDrag = (e) => {
+      if (!drag || (e && e.pointerId !== drag.id)) return;
+      drag = null; b.style.cursor = "pointer";
+      window.removeEventListener("pointermove", onMove, true);
+      window.removeEventListener("pointerup", endDrag, true);
+      window.removeEventListener("pointercancel", endDrag, true);
+      if (dragged) {
+        const r = b.getBoundingClientRect(); saved = { x: Math.round(r.left), y: Math.round(r.top) };
+        try { chrome.storage.local.set({ [POS_KEY]: saved }); } catch (_) {}
+      }
+    };
+    b.addEventListener("dblclick", (e) => {
+      e.preventDefault(); clearTimeout(clickT); clickT = 0;
+      saved = null; resetPos();
+      try { chrome.storage.local.remove(POS_KEY); } catch (_) {}
+    });
     b.addEventListener("click", (e) => {
       e.preventDefault();
+      if (e.detail === 0) { clearTimeout(clickT); clickT = 0; dragged = false; launch(); return; }   // keyboard activation: no pointer, no double-click
+      if (dragged) { dragged = false; return; }
+      // Wait out a possible double-click (reset) before starting a fill.
+      if (e.detail > 1) { clearTimeout(clickT); clickT = 0; return; }
+      clearTimeout(clickT);
+      clickT = setTimeout(() => { clickT = 0; launch(); }, 550);   // Windows double-click time is 500 ms
+    });
+    function launch() {
       if (IS_TOP) { runFillAll(); return; }
       // Embedded ATS form: its dropdowns are a cross-origin react-select that reverts synthetic
       // selections in the iframe. Open the SAME form standalone (top frame) and auto-fill it there.
@@ -2466,7 +2526,7 @@
         const u = new URL(location.href); u.hash = "penates-fill";
         chrome.runtime.sendMessage({ type: "OPEN_FILL_TAB", url: u.toString() });
       } catch (_) { try { runFillAll(); } catch (__) {} }
-    });
+    }
     (document.body || document.documentElement).appendChild(b);
     // Same re-render hazard for the launcher: re-attach if the page drops it.
     try { setInterval(() => { if (!b.isConnected) { (document.body || document.documentElement).appendChild(b); try { if (b.hasAttribute("popover")) b.showPopover(); } catch (_) {} } }, 2000); } catch (_) {}

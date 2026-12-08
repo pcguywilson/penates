@@ -30,7 +30,7 @@ NOT_EXPERIENCE = [
     "Are you willing to travel up to 25%?",
     "Do you have any questions for us?",
     "Please provide your portfolio URL.",
-    # Grok board seq 103 adversarial set
+    # Adversarial set
     "Tell us about yourself.",
     "Tell me about yourself.",
     "Give us an example of your pay expectations.",
@@ -46,7 +46,6 @@ NOT_EXPERIENCE = [
     "How would you describe your work style?",
     "How do you like to receive feedback?",
     "What skills are you hoping to develop here?",
-    # Grok board seq 197
     "Summarize yourself in one sentence.",
     "What does work-life balance mean to you?",
     "What does success in this role mean to you?",
@@ -111,7 +110,6 @@ EXPERIENCE_ANY = [
     "What is your experience sponsoring junior engineers?",
     "What is your experience supporting a multi-timezone operation?",
     "What is your experience with website reliability?",
-    # Grok board seq 197
     "What is your experience with AWS availability zones?",
     "How have you designed for multi-region availability?",
     "What is your experience with hourly rate limiting for public APIs?",

@@ -16,6 +16,15 @@ No account. No cloud LLM required. Nothing leaves the machine by default.
 > application** that handles identity, EEO, yes/no and dropdowns and drafts the essays, and
 > a per-field answer helper for one written question at a time. Both stop before Submit.
 
+## What's new in v0.8.1
+
+- **Move the Fill button.** Drag the Fill application button anywhere; it remembers the spot for
+  each site. Double-click resets it.
+- **LinkedIn jobs are back.** Discovery keeps LinkedIn jobs that apply on the employer's site
+  and skips Easy Apply ones.
+- **Cleaner answers.** Required-field markers like `*` no longer leak into questions or answers.
+- **Resizable job columns** on the dashboard, and provider-neutral extension wording.
+
 ## What's new in v0.8.0
 
 Ranking now works for any career, set from the dashboard. Full list in [CHANGELOG.md](CHANGELOG.md).
