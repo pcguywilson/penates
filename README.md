@@ -16,6 +16,14 @@ No account. No cloud LLM required. Nothing leaves the machine by default.
 > application** that handles identity, EEO, yes/no and dropdowns and drafts the essays, and
 > a per-field answer helper for one written question at a time. Both stop before Submit.
 
+## What's new in v0.8.2
+
+- **Local thinking models.** Any Ollama model works, including thinking models such as Qwen3.x.
+  Thinking is off by default, so answers come back in a second or two instead of half a minute.
+- **Think first switch.** Turn thinking on per tier (Answers, Essays) on the Models page when you
+  want the model to reason before it writes. Slower; local (Ollama) models only.
+- **Gear icon.** The Settings button in the top bar is now a gear.
+
 ## What's new in v0.8.1
 
 - **Move the Fill button.** Drag the Fill application button anywhere; it remembers the spot for

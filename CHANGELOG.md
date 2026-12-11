@@ -4,6 +4,26 @@ Penates uses [Semantic Versioning](https://semver.org/). Before 1.0, a minor ver
 change behavior. The extension version in `penates-extension/manifest.json` matches the
 release.
 
+## [0.8.2] - 2026-12-11
+
+### Added
+
+- **Think first** switch per tier on the Models page (Answers, Essays / stories). For Local
+  (Ollama) thinking models such as Qwen3.x: off, the model answers right away; on, it reasons
+  before it writes (often 10x slower or more, timeout raised to 10 minutes). Stored as
+  `llm.answers.think` / `llm.essays.think` in `config.json`, only when on. Other providers
+  ignore it.
+
+### Changed
+
+- Local thinking models run with thinking off by default (`reasoning_effort: "none"` on Ollama's
+  OpenAI-compatible endpoint, `think: false` on its native endpoint). In testing this cut a
+  Qwen3.x answer from about 30 s to under 2 s with the same quality. Models that don't think
+  ignore it. Fallback answers and the structured why-company pick never think.
+- Essay-writing calls name the essays tier directly (`apply.ollama(..., task="essays")`), so the
+  Essays settings apply even when both tiers use the same model.
+- The Settings button in the top bar is now a gear icon.
+
 ## [0.8.1] - 2026-12-08
 
 ### Added

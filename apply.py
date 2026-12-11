@@ -61,11 +61,13 @@ def dotted(obj, path):
     return cur
 
 # ---- chat completion (llm.py routes ollama | anthropic | xai) --------------
-def ollama(prompt, system="", temperature=0.2, model=None, seed=None):
-    """Signature unchanged. llm.complete picks the provider from config."""
+def ollama(prompt, system="", temperature=0.2, model=None, seed=None, task=None):
+    """llm.complete picks the provider from config. task ("answers" | "essays") names the
+    tier outright; without it the tier is inferred from the model id."""
     import llm
+    kw = {"task": task} if task else {}
     return llm.complete(prompt, system=system, temperature=temperature,
-                        model=model, seed=seed)
+                        model=model, seed=seed, **kw)
 
 def ollama_up():
     try:

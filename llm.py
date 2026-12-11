@@ -23,6 +23,7 @@ ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 ANTHROPIC_VERSION = "2023-06-01"
 MAX_TOKENS = 2048
 TIMEOUT = 120
+THINK_TIMEOUT = 600   # a thinking model can reason for minutes before it writes
 
 PROVIDERS = ("ollama", "anthropic", "xai", "claude_cli", "grok_cli")
 CLI_PROVIDERS = ("claude_cli", "grok_cli")
@@ -105,8 +106,8 @@ def _resolve(cfg):
     block = cfg.get("llm")
     if not isinstance(block, dict):
         return {
-            "answers": {"provider": "ollama", "model": _nonempty(cfg.get("ollama_model")) or _a.MODEL},
-            "essays": {"provider": "ollama", "model": _nonempty(cfg.get("ollama_essay_model")) or _a.ESSAY_MODEL},
+            "answers": {"provider": "ollama", "model": _nonempty(cfg.get("ollama_model")) or _a.MODEL, "think": False},
+            "essays": {"provider": "ollama", "model": _nonempty(cfg.get("ollama_essay_model")) or _a.ESSAY_MODEL, "think": False},
             "fallback_local": False,
         }
 
@@ -121,7 +122,9 @@ def _resolve(cfg):
             model = _nonempty(raw.get("model"))
         else:
             model = _nonempty(raw.get("model")) or _nonempty(cfg.get(flat)) or default
-        return {"provider": provider, "model": model}
+        # think: let a thinking model (Qwen3.x on Ollama) reason before it writes. Off unless
+        # explicitly true; only the ollama provider uses it, other tiers just keep the stored bool.
+        return {"provider": provider, "model": model, "think": raw.get("think") is True}
 
     return {
         "answers": one("answers", "ollama_model", _a.MODEL),
@@ -175,8 +178,8 @@ def public_view():
     cfg = _resolve(raw)
     return {
         "ok": True,
-        "answers": {"provider": cfg["answers"]["provider"], "model": cfg["answers"]["model"]},
-        "essays": {"provider": cfg["essays"]["provider"], "model": cfg["essays"]["model"]},
+        "answers": {"provider": cfg["answers"]["provider"], "model": cfg["answers"]["model"], "think": cfg["answers"]["think"]},
+        "essays": {"provider": cfg["essays"]["provider"], "model": cfg["essays"]["model"], "think": cfg["essays"]["think"]},
         "fallback_local": cfg["fallback_local"],
         "key_set": {"anthropic": key_set("anthropic"), "xai": key_set("xai")},
         "cli_found": cli_found(raw),
@@ -201,8 +204,12 @@ def _clean_tier(obj):
         if any(ord(ch) < 32 for ch in model):
             raise SettingsError("invalid model")
         out["model"] = model.strip()
+    if "think" in obj:
+        if not isinstance(obj.get("think"), bool):
+            raise SettingsError("think must be true or false")
+        out["think"] = obj["think"]
     if not out:
-        raise SettingsError("tier needs provider or model")
+        raise SettingsError("tier needs provider, model or think")
     return out
 
 
@@ -258,6 +265,10 @@ def _save_llm_block(tier_updates, fallback_local, cli_update=None):
         # Ollama model id. An explicit model in the file or in this PUT stays.
         if block[name].get("provider") in CLI_PROVIDERS and "model" not in upd and not explicit:
             block[name]["model"] = ""
+    for name in ("answers", "essays"):
+        # Store think only when on, so config.json stays as it was for everyone who never uses it.
+        if block[name].get("think") is not True:
+            block[name].pop("think", None)
     if cli_update:
         cli = {}
         prev = raw_block.get("cli") if isinstance(raw_block.get("cli"), dict) else {}
@@ -403,10 +414,10 @@ def _pick_model(provider, task, model, tier_model):
     return chosen
 
 
-def _open(url, body, headers):
+def _open(url, body, headers, timeout=None):
     req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+        with urllib.request.urlopen(req, timeout=timeout or TIMEOUT) as resp:
             raw = resp.read()
     except Exception as exc:
         extra = ""
@@ -439,17 +450,23 @@ def _text_from_openai(data):
         raise RuntimeError("empty model response") from None
 
 
-def _call_ollama(prompt, system, temperature, model, seed):
+def _call_ollama(prompt, system, temperature, model, seed, think=False):
     import apply as _a
     msgs = []
     if system:
         msgs.append({"role": "system", "content": system})
     msgs.append({"role": "user", "content": prompt})
     body = {"model": model, "messages": msgs, "temperature": temperature, "stream": False}
+    if not think:
+        # Thinking models (Qwen3.x) otherwise reason first: 10-40x slower for a similar answer.
+        # Ollama's /v1 endpoint honors reasoning_effort "none"; models that don't think ignore it.
+        # think=True leaves the key out, so the model uses its own default (it thinks).
+        body["reasoning_effort"] = "none"
     if seed is not None:
         body["seed"] = int(seed)
         body["options"] = {"seed": int(seed)}
-    return _text_from_openai(_open(_a.OLLAMA_BASE, body, {"Content-Type": "application/json"}))
+    return _text_from_openai(_open(_a.OLLAMA_BASE, body, {"Content-Type": "application/json"},
+                                   timeout=THINK_TIMEOUT if think else None))
 
 
 def _call_xai(prompt, system, temperature, model):
@@ -612,9 +629,9 @@ def _call_grok_cli(prompt, system, model):
     return _run_cli("grok_cli", _grok_argv(path, prompt, system, model), prompt)
 
 
-def _dispatch(provider, prompt, system, temperature, model, seed):
+def _dispatch(provider, prompt, system, temperature, model, seed, think=False):
     if provider == "ollama":
-        return _call_ollama(prompt, system, temperature, model, seed)
+        return _call_ollama(prompt, system, temperature, model, seed, think=think)
     if provider == "xai":
         return _call_xai(prompt, system, temperature, model)
     if provider == "anthropic":
@@ -637,13 +654,14 @@ def complete(prompt, system="", temperature=0.2, model=None, seed=None, task=Non
     try:
         use_model = _pick_model(provider, task, model, tier.get("model"))
         last_meta = {"provider": provider, "fell_back": False, "model": use_model}
-        return _dispatch(provider, prompt, system or "", temperature, use_model, seed)
+        return _dispatch(provider, prompt, system or "", temperature, use_model, seed,
+                         think=bool(tier.get("think")))
     except Exception as exc:
         safe = scrub_text(exc)
         if provider != "ollama" and cfg.get("fallback_local"):
             try:
                 fb_model = _local_model(task)
-                text = _call_ollama(prompt, system or "", temperature, fb_model, seed)
+                text = _call_ollama(prompt, system or "", temperature, fb_model, seed, think=False)   # fallback stays fast
                 last_meta = {"provider": "ollama", "fell_back": True, "model": fb_model}
                 return text
             except Exception as fb_exc:

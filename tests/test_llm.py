@@ -128,12 +128,74 @@ class LlmRouter(unittest.TestCase):
             "terms": ["devops"], "ollama_model": "m-ans", "ollama_essay_model": "m-ess",
         }):
             view = llm.public_view()
-        self.assertEqual(view["answers"], {"provider": "ollama", "model": "m-ans"})
-        self.assertEqual(view["essays"], {"provider": "ollama", "model": "m-ess"})
+        self.assertEqual(view["answers"], {"provider": "ollama", "model": "m-ans", "think": False})
+        self.assertEqual(view["essays"], {"provider": "ollama", "model": "m-ess", "think": False})
         self.assertIs(view["fallback_local"], False)
         self.assertEqual(view["key_set"], {"anthropic": False, "xai": False})
         self.assertEqual(set(view), {"ok", "answers", "essays", "fallback_local", "key_set", "cli_found"})
         self.assertEqual(set(view["cli_found"]), {"claude", "grok"})
+
+    def _ollama_bodies(self, cfg, **kw):
+        seen = []
+
+        def fake(req, timeout=120):
+            seen.append((req.full_url, json.loads(req.data.decode()), timeout))
+            if "anthropic" in req.full_url:
+                raise urllib.error.URLError("down")
+            return Resp(openai("ok"))
+
+        with mock.patch("jobs_store.load_config", return_value=cfg), \
+             mock.patch("urllib.request.urlopen", fake):
+            llm.complete("q", **kw)
+        return seen
+
+    def test_think_off_sends_reasoning_effort_none(self):
+        cfg = {"llm": {"answers": {"provider": "ollama", "model": "qa"},
+                       "essays": {"provider": "ollama", "model": "qe"}}}
+        seen = self._ollama_bodies(cfg, task="answers")
+        self.assertEqual(seen[0][1]["reasoning_effort"], "none")
+        self.assertEqual(seen[0][2], llm.TIMEOUT)
+
+    def test_think_on_omits_reasoning_effort_and_raises_timeout(self):
+        cfg = {"llm": {"answers": {"provider": "ollama", "model": "qa"},
+                       "essays": {"provider": "ollama", "model": "qe", "think": True}}}
+        seen = self._ollama_bodies(cfg, task="essays")
+        self.assertNotIn("reasoning_effort", seen[0][1])
+        self.assertEqual(seen[0][1]["model"], "qe")
+        self.assertEqual(seen[0][2], llm.THINK_TIMEOUT)
+        # answers tier stays off even when both tiers share one model id
+        cfg["llm"]["answers"]["model"] = "qe"
+        seen = self._ollama_bodies(cfg, task="answers")
+        self.assertEqual(seen[0][1]["reasoning_effort"], "none")
+
+    def test_fallback_never_thinks(self):
+        os.environ["ANTHROPIC_API_KEY"] = ANT_KEY
+        cfg = {"llm": {"answers": {"provider": "anthropic", "model": "c"},
+                       "essays": {"provider": "anthropic", "model": "c", "think": True},
+                       "fallback_local": True},
+               "ollama_model": "local-a", "ollama_essay_model": "local-e"}
+        seen = self._ollama_bodies(cfg, task="essays")
+        self.assertEqual(seen[1][0], apply.OLLAMA_BASE)
+        self.assertEqual(seen[1][1]["reasoning_effort"], "none")
+
+    def test_think_put_roundtrip_and_validation(self):
+        box, p_load, p_save = self._use_config({"llm": {"answers": {"provider": "ollama", "model": "qa"},
+                                                    "essays": {"provider": "ollama", "model": "qe"}}})
+        with p_load, p_save:
+            llm.apply_settings({"essays": {"think": True}})
+            self.assertIs(box["cfg"]["llm"]["essays"]["think"], True)
+            self.assertIs(llm.public_view()["essays"]["think"], True)
+            llm.apply_settings({"essays": {"model": "qe2"}})          # later PUT without think keeps it
+            self.assertIs(box["cfg"]["llm"]["essays"]["think"], True)
+            llm.apply_settings({"fallback_local": True})
+            self.assertIs(box["cfg"]["llm"]["essays"]["think"], True)
+            with self.assertRaises(llm.SettingsError):
+                llm.apply_settings({"essays": {"think": "yes"}})
+
+    def test_apply_ollama_passes_task(self):
+        with mock.patch.object(llm, "complete", return_value="ok") as complete:
+            apply.ollama("p", model="m", task="essays")
+        complete.assert_called_once_with("p", system="", temperature=0.2, model="m", seed=None, task="essays")
 
     def test_apply_ollama_delegates(self):
         with mock.patch.object(llm, "complete", return_value="ok") as complete:
@@ -457,7 +519,7 @@ class LlmRouter(unittest.TestCase):
                  mock.patch("urllib.request.urlopen", fake):
                 status, got = http("GET", base + "/api/llm")
                 self.assertEqual(status, 200)
-                self.assertEqual(got["answers"], {"provider": "ollama", "model": "local-a"})
+                self.assertEqual(got["answers"], {"provider": "ollama", "model": "local-a", "think": False})
                 self.assertEqual(got["key_set"], {"anthropic": False, "xai": False})
                 status, got = http("PUT", base + "/api/llm", {
                     "answers": {"provider": "ollama", "model": "local-a"},

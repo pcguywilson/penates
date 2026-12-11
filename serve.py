@@ -92,8 +92,9 @@ Routes:
   /api/llm (GET) -> answers, essays, fallback_local, key_set, cli_found.
                       cli_found is {claude: bool, grok: bool}. No API key.
   /api/llm (PUT) -> merge those fields. Provider may be ollama, anthropic,
-                      xai, claude_cli, or grok_cli. Optional cli
-                      {claude_bin, grok_bin} is stored as llm.cli.
+                      xai, claude_cli, or grok_cli. Each tier may carry
+                      think:bool (Ollama only; stored only when true).
+                      Optional cli {claude_bin, grok_bin} is stored as llm.cli.
                       Optional anthropic_api_key /
                       xai_api_key go to secrets.yaml ("" keeps, null clears).
                       The response is the GET shape.

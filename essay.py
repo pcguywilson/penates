@@ -1367,6 +1367,7 @@ import urllib.request, urllib.error
 
 def _ollama_json(prompt, system, schema, model=None, temperature=0):
     body = {"model": model or _a.ESSAY_MODEL, "stream": False, "format": schema,
+            "think": False,     # thinking models: same JSON, 40x faster without reasoning first
             "options": {"temperature": temperature},
             "messages": ([{"role": "system", "content": system}] if system else []) +
                         [{"role": "user", "content": prompt}]}
@@ -1510,7 +1511,7 @@ def write_why(company, sel, c, model=None, target_role=None):
               "Do not copy posting sentences word for word. Output only the answer."
               % (co, co.upper(), sel["reason"], sel["needs"][0], sel["needs"][1], ev,
                  c.get("max_chars") or 700, co, co))
-    out = _a.ollama(prompt, system, temperature=0.3, model=model).strip().strip('"')
+    out = _a.ollama(prompt, system, temperature=0.3, model=model, task="essays").strip().strip('"')
     return _no_dash(_a.enforce_length(out, {}, c.get("max_chars") or 700, False).strip())
 
 def why_v3_checks(text, sel, posting, company, c, current_title=None, target_role=None):
@@ -1576,8 +1577,8 @@ def _norm_text(t):
 
 def _ollama_seeded(prompt, system, temperature, model, seed):
     try:
-        return _a.ollama(prompt, system, temperature=temperature, model=model, seed=seed)
-    except TypeError:   # apply.ollama without seed= (before the seq 119 apply.py change)
+        return _a.ollama(prompt, system, temperature=temperature, model=model, seed=seed, task="essays")
+    except TypeError:   # apply.ollama without seed=/task= (older apply.py)
         return _a.ollama(prompt, system, temperature=temperature, model=model)
 
 def answer_essay(question, limit=None, company=None, url=None, model=None, want_meta=True, page_context=None, role=None, why_hybrid=False, regen_prev=None):
@@ -1731,7 +1732,7 @@ def _answer_essay(question, limit=None, company=None, url=None, model=None, want
             # rewrite runs only on a per-field Regenerate.
             if regen_prev and _a.ollama_up():
                 sysp, user = build_multi_prompt(q, c, pairs)
-                out = _a.ollama(user, sysp, temperature=0.3, model=model or _a.ESSAY_MODEL).strip().strip('"')
+                out = _a.ollama(user, sysp, temperature=0.3, model=model or _a.ESSAY_MODEL, task="essays").strip().strip('"')
                 out = re.sub(r"\b(Situation|Task|Action|Result)\s*:\s*", "", out)
                 text = _no_dash(_a.enforce_length(out, {"max_sentences": c.get("max_sent")}, c.get("max_chars"), False).strip())
                 fails = validate(text, genre, c, gaps)
@@ -1869,7 +1870,7 @@ def _answer_essay(question, limit=None, company=None, url=None, model=None, want
                       "version than this, using the same facts only:\n<<<%s>>>" % regen_prev)
             out = _ollama_seeded(user + extra + pblock, sysp, 0.6, model, random.randint(1, 2**31 - 1))
         else:
-            out = _a.ollama(user + extra, sysp, temperature=0.3, model=model)
+            out = _a.ollama(user + extra, sysp, temperature=0.3, model=model, task="essays")
         out = out.strip().strip('"')
         out = re.sub(r"\b(Situation|Task|Action|Result)\s*:\s*", "", out)   # 7B labels STAR parts
         return _no_dash(_a.enforce_length(out, {"max_sentences": c.get("max_sent")}, c.get("max_chars"), False).strip())
@@ -2125,7 +2126,7 @@ def cloud_essay(question, limit=None, company=None, url=None, page_context=None,
              ("PREVIOUS DRAFT (write a different one):\n%s\n\n" % prev[:600]) if prev else "",
              question, ", ".join(lim) or "about 80 to 150 words")
         out = _a.ollama(prompt, _CLOUD_SYSTEM + (_ASK_RULE if ask_questions else ""), temperature=0.4,
-                        model=_a.ESSAY_MODEL)
+                        model=_a.ESSAY_MODEL, task="essays")
         if ask_questions:
             try:
                 obj = _first_json(out)
@@ -2190,7 +2191,7 @@ def cloud_followup(question, answers, company=None, role=None, url=None, page_co
         ) % (company or "", role or "", (posting or "")[:3000],
              json.dumps(prof, ensure_ascii=False, default=str)[:3000], "\n\n".join(stories[:3])[:4000],
              question, "\n".join("Q: %s\nA: %s" % (q, a) for q, a in qa)[:4000], lim)
-        out = _a.ollama(prompt, system, temperature=0.3, model=_a.ESSAY_MODEL)
+        out = _a.ollama(prompt, system, temperature=0.3, model=_a.ESSAY_MODEL, task="essays")
         try:
             obj = _first_json(out)
         except Exception:
